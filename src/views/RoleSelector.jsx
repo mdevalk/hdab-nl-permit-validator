@@ -3,12 +3,12 @@ import { Shield, Database, User } from 'lucide-react'
 
 const ROLES = [
   {
-    id: 'spe',
-    icon: Shield,
-    color: 'var(--color-spe)',
-    title: 'SPE Operator',
-    subtitle: 'Secure Processing Environment',
-    description: 'Monitor active permits across datasets, verify that an active permit covers a requested processing operation, and audit access events.',
+    id: 'user',
+    icon: User,
+    color: 'var(--color-user)',
+    title: 'Data User',
+    subtitle: 'Researcher or commercial applicant',
+    description: 'View your own permit details, check its current validity status, and share or export it to present to data holders and SPE operators.',
   },
   {
     id: 'holder',
@@ -19,12 +19,12 @@ const ROLES = [
     description: "Verify a data user's permit before granting access to a dataset. Confirm the permit is valid, not expired or revoked, and covers the specific dataset you hold.",
   },
   {
-    id: 'user',
-    icon: User,
-    color: 'var(--color-user)',
-    title: 'Data User',
-    subtitle: 'Researcher or commercial applicant',
-    description: 'View your own permit details, check its current validity status, and share or export it to present to data holders and SPE operators.',
+    id: 'spe',
+    icon: Shield,
+    color: 'var(--color-spe)',
+    title: 'SPE Operator',
+    subtitle: 'Secure Processing Environment',
+    description: 'Monitor active permits across datasets, verify that an active permit covers a requested processing operation, and audit access events.',
   },
 ]
 
