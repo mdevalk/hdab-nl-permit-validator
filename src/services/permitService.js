@@ -21,6 +21,12 @@ const BUNDLED_PUBLIC_KEY = {
   x: 'JOu9hHNvuFFi0kwtgrPCXQ1OzqUMF8KwQPHO93uvVXs',
 }
 
+// Same "no public deployment yet" situation as JWKS_URL above — points at a
+// local dev instance for now.
+// TODO: once open-daams is deployed somewhere reachable, point this at its
+// live origin instead.
+const REGISTRY_BASE_URL = 'http://localhost:3000'
+
 // open-daams is a single-tenant reference implementation for a fictional
 // "HDAB-NL" — issuer identity is looked up locally by kid, not trusted from
 // the permit document itself.
@@ -47,10 +53,11 @@ function formatPermitId(permitNumber, version) {
   return version > 1 ? `${permitNumber}-v${version}` : permitNumber
 }
 
-function buildMockPermit({ permitNumber, version, applicationId, issuedAt, validFrom, validUntil, grantedDatasets, status, revocationReason, revocationAt, signature }) {
+function buildMockPermit({ permitNumber, version, applicationId, issuedAt, validFrom, validUntil, grantedDatasets, speOperator, status, revocationReason, revocationAt, signature }) {
   return {
     permitNumber, version, applicationId,
     issuedAt, validFrom, validUntil, grantedDatasets,
+    speOperator: speOperator || null,
     issuerKid: 'open-daams-nl-signing-key-2026-v1',
     permitId: formatPermitId(permitNumber, version),
     status, revocationReason, revocationAt,
@@ -72,10 +79,19 @@ const MOCK_PERMITS = [
       { dataHolderName: 'RIVM', datasets: [{ name: 'Landelijke Basisregistratie Ziekenhuiszorg (LBZ) — ontslagdiagnoses', url: null }] },
       { dataHolderName: 'GP Information Network (LINH)', datasets: [{ name: 'Medicatievoorschriften huisartsenpraktijken (ATC A10)', url: null }] },
     ],
+    speOperator: {
+      id: 'op-rivm-spe',
+      name: 'RIVM SPE Operations',
+      providerName: 'SURF Research Cloud',
+      type: { id: 'type-general-analytics', name: 'General Analytics SPE' },
+    },
     status: 'AMENDED',
     revocationReason: null,
     revocationAt: null,
-    signature: 't7jGje4fsvQs9_HDjj7CgYGbhvks60tHO5vaLUXu7f-OtfY4RRO6S9GD7XyReYmU7sd0odi_B2ZlqKEeX-vjCg',
+    // Re-signed for the speOperator addition above (real Ed25519 signature,
+    // computed against this exact payload with open-daams's own signing key
+    // — see the dev notes for how; not a placeholder).
+    signature: 'ZUCjxXQymoylRAekDEnvCn4kPV0VsVt-oDIluakH0KeC6Q5JtD6aTFHsa1XbPPZogYho3vcAXA3zIsJNCyqcDw',
   }),
   buildMockPermit({
     permitNumber: 'DP-NL-2024-0089',
@@ -127,6 +143,8 @@ export function getRevocationInfo(permitId) {
 // `date.toISOString()`, which always includes millisecond precision
 // (".000Z", not "Z") — a permit object with second-precision timestamps
 // will fail verification even though the signature itself is correct.
+// speOperator (added later, with `type` nested inside it) is signed too —
+// R13.0.1, the designated SPE/operator is part of what the permit grants.
 function canonicalPayload(permit) {
   return {
     permitNumber:     permit.permitNumber,
@@ -136,6 +154,7 @@ function canonicalPayload(permit) {
     validFrom:        permit.validFrom,
     validUntil:       permit.validUntil,
     grantedDatasets:  permit.grantedDatasets,
+    speOperator:      permit.speOperator ?? null,
     issuerKid:        permit.issuerKid,
   }
 }
@@ -207,6 +226,56 @@ export async function checkRevocation(permit) {
   const info = REVOCATION_REGISTRY[permit.permitId]
   if (info) return { revoked: true, revokedAt: info.revokedAt, reason: info.reason }
   return { revoked: false }
+}
+
+// Live check against open-daams's public register: is this permit still the
+// current version, and has it been revoked? Note "expired" is deliberately
+// NOT checked here — that stays a local, client-side comparison against
+// validUntil (see deriveStatus above), no server round-trip needed for it.
+//
+// Three outcomes, distinguished so the UI can be honest about which one
+// happened rather than collapsing them into a single true/false:
+//   - reachable, found: live currentVersion/revoked/etc.
+//   - reachable, 404 (not in the public register, e.g. not yet published):
+//     reported as its own status, no fallback — this is a real answer, not
+//     a failure.
+//   - unreachable (network error/timeout, e.g. open-daams isn't running):
+//     falls back to the local REVOCATION_REGISTRY for revocation only;
+//     "latest version" is reported unknown rather than guessed, since
+//     there's no offline source for it.
+export async function checkRegistryStatus(permit) {
+  try {
+    const res = await fetch(
+      `${REGISTRY_BASE_URL}/api/public/permits/${encodeURIComponent(permit.permitNumber)}/status`,
+      { signal: AbortSignal.timeout(5000) },
+    )
+    if (res.status === 404) {
+      return { reachable: true, found: false }
+    }
+    if (!res.ok) throw new Error(`registry returned ${res.status}`)
+
+    const data = await res.json()
+    return {
+      reachable: true,
+      found: true,
+      isLatest: data.currentVersion === permit.version,
+      currentVersion: data.currentVersion,
+      revoked: data.revoked,
+      revocationReason: data.revocationReason,
+      revocationAt: data.revocationAt,
+    }
+  } catch {
+    const local = REVOCATION_REGISTRY[permit.permitId]
+    return {
+      reachable: false,
+      found: null,
+      isLatest: null,
+      currentVersion: null,
+      revoked: Boolean(local),
+      revocationReason: local?.reason ?? null,
+      revocationAt: local?.revokedAt ?? null,
+    }
+  }
 }
 
 export function getIssuerInfo(kid) {

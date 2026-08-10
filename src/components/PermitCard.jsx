@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { CheckCircle, XCircle, AlertTriangle, FileText, Building2, BadgeCheck, ShieldAlert, Loader, Globe, FolderOpen } from 'lucide-react'
-import { verifySignature, deriveStatus, getRevocationInfo } from '../services/permitService.js'
+import { CheckCircle, XCircle, AlertTriangle, FileText, Building2, BadgeCheck, ShieldAlert, Shield, Loader, Globe, FolderOpen, History, WifiOff, HelpCircle } from 'lucide-react'
+import { verifySignature, checkRegistryStatus, deriveStatus, getRevocationInfo } from '../services/permitService.js'
 
 const STATUS_CONFIG = {
   valid:   { icon: CheckCircle,   color: 'var(--color-valid)',   bg: 'var(--color-valid-bg)',   label: 'Valid' },
@@ -82,36 +82,126 @@ function SignatureBanner({ permit, onResult }) {
 
   const { valid, issuer } = state
   return (
-    <CheckRow
-      icon={valid ? BadgeCheck : ShieldAlert}
-      iconColor={valid ? 'var(--color-valid)' : 'var(--color-revoked)'}
-      bg={valid ? '#f0fdf4' : '#fff5f5'}
-      borderColor={valid ? 'var(--color-valid)' : 'var(--color-revoked)'}
-      left={
-        <>
-          <div style={{ fontWeight: 700, fontSize: 13, color: valid ? 'var(--color-valid)' : 'var(--color-revoked)', marginBottom: 2 }}>
-            {valid ? 'Issuer signature verified' : 'Issuer signature invalid — permit may be forged'}
-          </div>
-          {issuer ? (
-            <div style={{ fontSize: 13, color: 'var(--color-text)' }}>
-              Issued by <strong>{issuer.name}</strong>
-              {' '}
-              <span style={{ background: valid ? 'var(--color-valid)' : 'var(--color-revoked)', color: '#fff',
-                             fontSize: 11, fontWeight: 600, padding: '1px 7px', borderRadius: 20 }}>
-                {issuer.country}
-              </span>
+    <>
+      <CheckRow
+        icon={valid ? BadgeCheck : ShieldAlert}
+        iconColor={valid ? 'var(--color-valid)' : 'var(--color-revoked)'}
+        bg={valid ? '#f0fdf4' : '#fff5f5'}
+        borderColor={valid ? 'var(--color-valid)' : 'var(--color-revoked)'}
+        left={
+          <>
+            <div style={{ fontWeight: 700, fontSize: 13, color: valid ? 'var(--color-valid)' : 'var(--color-revoked)', marginBottom: 2 }}>
+              {valid ? 'Issuer signature verified' : 'Issuer signature invalid — permit may be forged'}
             </div>
-          ) : (
-            <div style={{ fontSize: 13, color: 'var(--color-revoked)' }}>Issuing authority not recognised</div>
-          )}
-        </>
+            {issuer ? (
+              <div style={{ fontSize: 13, color: 'var(--color-text)' }}>
+                Issued by <strong>{issuer.name}</strong>
+                {' '}
+                <span style={{ background: valid ? 'var(--color-valid)' : 'var(--color-revoked)', color: '#fff',
+                               fontSize: 11, fontWeight: 600, padding: '1px 7px', borderRadius: 20 }}>
+                  {issuer.country}
+                </span>
+              </div>
+            ) : (
+              <div style={{ fontSize: 13, color: 'var(--color-revoked)' }}>Issuing authority not recognised</div>
+            )}
+          </>
+        }
+        right={issuer && (
+          <>
+            <div><strong>kid:</strong> {state.kid}</div>
+            <div><strong>alg:</strong> {state.algorithm}</div>
+          </>
+        )}
+      />
+      <details style={{ padding: '8px 20px', borderBottom: '1px solid var(--color-border)',
+                         background: 'var(--color-bg)', fontSize: 12.5, color: 'var(--color-text-muted)' }}>
+        <summary style={{ cursor: 'pointer', userSelect: 'none' }}>What does this signature cover?</summary>
+        <div style={{ marginTop: 8, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          <div>
+            <div style={{ fontWeight: 700, color: 'var(--color-valid)', marginBottom: 3 }}>Covered</div>
+            <ul style={{ margin: 0, paddingLeft: 16 }}>
+              <li>permit number, version, application id</li>
+              <li>issued / valid-from / valid-until dates</li>
+              <li>granted datasets — data holder, name, url, dataset/catalogue id, distributions</li>
+              <li>SPE operator (with its type nested inside)</li>
+              <li>issuer key id</li>
+            </ul>
+          </div>
+          <div>
+            <div style={{ fontWeight: 700, color: 'var(--color-expired)', marginBottom: 3 }}>Not covered</div>
+            <ul style={{ margin: 0, paddingLeft: 16 }}>
+              <li>status, revocation reason/date — checked live against the register below instead</li>
+              <li>authorised persons</li>
+              <li>fees, payment terms — PDF only</li>
+            </ul>
+          </div>
+        </div>
+      </details>
+    </>
+  )
+}
+
+function RegistryBanner({ permit, onResult }) {
+  const [state, setState] = useState({ loading: true })
+
+  useEffect(() => {
+    setState({ loading: true })
+    checkRegistryStatus(permit).then(result => {
+      setState({ loading: false, ...result })
+      onResult(result)
+    })
+  }, [permit.permitId, permit.version])
+
+  if (state.loading) {
+    return <CheckRow loading loadingText="Checking public register…" />
+  }
+
+  if (!state.reachable) {
+    return (
+      <CheckRow
+        icon={WifiOff}
+        iconColor="var(--color-text-muted)"
+        bg="var(--color-bg)"
+        borderColor="var(--color-border)"
+        left={
+          <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--color-text)', marginBottom: 2 }}>
+            Public register unreachable — showing offline status only
+          </div>
+        }
+      />
+    )
+  }
+
+  if (!state.found) {
+    return (
+      <CheckRow
+        icon={HelpCircle}
+        iconColor="var(--color-expired)"
+        bg="var(--color-expired-bg)"
+        borderColor="var(--color-expired)"
+        left={
+          <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--color-expired)', marginBottom: 2 }}>
+            Not found in the public register — may not be published yet
+          </div>
+        }
+      />
+    )
+  }
+
+  return (
+    <CheckRow
+      icon={state.isLatest ? History : AlertTriangle}
+      iconColor={state.isLatest ? 'var(--color-valid)' : 'var(--color-expired)'}
+      bg={state.isLatest ? '#f0fdf4' : 'var(--color-expired-bg)'}
+      borderColor={state.isLatest ? 'var(--color-valid)' : 'var(--color-expired)'}
+      left={
+        <div style={{ fontWeight: 700, fontSize: 13, color: state.isLatest ? 'var(--color-valid)' : 'var(--color-expired)' }}>
+          {state.isLatest
+            ? 'Current version — live-confirmed against the public register'
+            : `Superseded — version ${state.currentVersion} is now current`}
+        </div>
       }
-      right={issuer && (
-        <>
-          <div><strong>kid:</strong> {state.kid}</div>
-          <div><strong>alg:</strong> {state.algorithm}</div>
-        </>
-      )}
     />
   )
 }
@@ -135,12 +225,27 @@ function SourceBadge({ source }) {
   )
 }
 
-export default function PermitCard({ permit, source }) {
+export default function PermitCard({ permit, source, onRegistryResult }) {
   const [sigValid, setSigValid] = useState(null)
+  const [registryResult, setRegistryResult] = useState(null)
+
+  function handleRegistryResult(result) {
+    setRegistryResult(result)
+    onRegistryResult?.(result)
+  }
 
   const derived = deriveStatus(permit)
-  const revInfo = derived === 'revoked' ? getRevocationInfo(permit.permitId) : null
-  const effectiveStatus = sigValid === false ? 'forged' : derived
+  // Revocation now prefers the live public-register result (when reachable
+  // and the permit was found there) over the local REVOCATION_REGISTRY
+  // mock — deriveStatus() itself stays local/sync since it's also used for
+  // quick list-view status icons elsewhere, where a network round-trip per
+  // row isn't appropriate.
+  const liveRevoked = registryResult?.reachable && registryResult?.found && registryResult.revoked
+  const isRevoked = liveRevoked || derived === 'revoked'
+  const revInfo = liveRevoked
+    ? { revokedAt: registryResult.revocationAt, reason: registryResult.revocationReason }
+    : (derived === 'revoked' ? getRevocationInfo(permit.permitId) : null)
+  const effectiveStatus = sigValid === false ? 'forged' : isRevoked ? 'revoked' : derived
   const cfg = STATUS_CONFIG[effectiveStatus] || STATUS_CONFIG.expired
   const StatusIcon = cfg.icon
 
@@ -153,6 +258,7 @@ export default function PermitCard({ permit, source }) {
       boxShadow: 'var(--shadow-md)',
     }}>
       <SignatureBanner permit={permit} onResult={r => setSigValid(r.valid)} />
+      <RegistryBanner permit={permit} onResult={handleRegistryResult} />
 
       <div style={{
         background: cfg.bg,
@@ -204,13 +310,34 @@ export default function PermitCard({ permit, source }) {
             <div key={group.dataHolderName} style={{ marginBottom: 10 }}>
               <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 3 }}>{group.dataHolderName}</div>
               {group.datasets.map(ds => (
-                <div key={ds.name} style={{ fontSize: 13, color: 'var(--color-text)', paddingLeft: 10 }}>
-                  {ds.url ? <a href={ds.url} target="_blank" rel="noreferrer">{ds.name}</a> : ds.name}
+                <div key={ds.name} style={{ fontSize: 13, color: 'var(--color-text)', paddingLeft: 10, marginBottom: 4 }}>
+                  <div>{ds.url ? <a href={ds.url} target="_blank" rel="noreferrer">{ds.name}</a> : ds.name}</div>
+                  {(ds.datasetId || ds.catalogId || ds.distributions?.length > 0) && (
+                    <div style={{ fontSize: 11, color: 'var(--color-text-muted)', fontFamily: 'monospace' }}>
+                      {ds.datasetId && <div>dataset: {ds.datasetId}</div>}
+                      {ds.catalogId && <div>catalogue: {ds.catalogId}</div>}
+                      {ds.distributions?.map(d => (
+                        <div key={d.distributionId}>distribution: {d.title || d.distributionId}</div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
           ))}
         </Section>
+
+        {permit.speOperator && (
+          <Section title="SPE Operator" icon={Shield}>
+            <Field label="Operator" value={permit.speOperator.name} />
+            {permit.speOperator.providerName && (
+              <Field label="Provider" value={permit.speOperator.providerName} />
+            )}
+            {permit.speOperator.type && (
+              <Field label="Type" value={permit.speOperator.type.name} />
+            )}
+          </Section>
+        )}
       </div>
     </div>
   )

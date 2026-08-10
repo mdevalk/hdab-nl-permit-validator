@@ -41,7 +41,7 @@ export default function PermitLookup({ onResult, placeholder = 'Enter permit IDâ
         ? await extractPermitJsonFromPdf(await file.arrayBuffer())
         : JSON.parse(await file.text())
       if (!permit.permitId) throw new Error('Missing permitId field')
-      onResult(permit, { type: 'file', filename: file.name })
+      onResult(permit, { type: 'file', filename: file.name, pdfFile: isPdf ? file : null })
       setValue('')
     } catch (err) {
       setError(isPdf
