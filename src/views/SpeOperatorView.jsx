@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect } from 'react'
 import { Shield, CheckCircle, XCircle, AlertTriangle, Upload, X } from 'lucide-react'
 import { getMockPermitIds, lookupPermit, deriveStatus } from '../services/permitService.js'
+import { extractPermitJsonFromPdf } from '../lib/pdfAttachment.js'
 import PermitCard from '../components/PermitCard.jsx'
 
 const STATUS_ICON = {
@@ -28,28 +29,29 @@ export default function SpeOperatorView() {
     loadAll()
   }, [])
 
-  function handleFileChange(e) {
+  async function handleFileChange(e) {
     const file = e.target.files?.[0]
     if (!file) return
     setUploadError(null)
-    const reader = new FileReader()
-    reader.onload = (evt) => {
-      try {
-        const permit = JSON.parse(evt.target.result)
-        if (!permit.permitId) throw new Error('Missing permitId')
-        const source = { type: 'file', filename: file.name }
-        setPermits(prev => {
-          const exists = prev.some(p => p.permit.permitId === permit.permitId)
-          if (exists) return prev.map(p => p.permit.permitId === permit.permitId ? { permit, source } : p)
-          return [{ permit, source }, ...prev]
-        })
-        setSelected(permit)
-        setSelectedSource(source)
-      } catch {
-        setUploadError('Could not parse permit file. Expected a valid JSON file with a permitId field.')
-      }
+    const isPdf = file.name.toLowerCase().endsWith('.pdf')
+    try {
+      const permit = isPdf
+        ? await extractPermitJsonFromPdf(await file.arrayBuffer())
+        : JSON.parse(await file.text())
+      if (!permit.permitId) throw new Error('Missing permitId')
+      const source = { type: 'file', filename: file.name, pdfFile: isPdf ? file : null }
+      setPermits(prev => {
+        const exists = prev.some(p => p.permit.permitId === permit.permitId)
+        if (exists) return prev.map(p => p.permit.permitId === permit.permitId ? { permit, source } : p)
+        return [{ permit, source }, ...prev]
+      })
+      setSelected(permit)
+      setSelectedSource(source)
+    } catch (err) {
+      setUploadError(isPdf
+        ? (err?.message || 'Could not read the digital permit embedded in this PDF.')
+        : 'Could not parse permit file. Expected a valid JSON file with a permitId field.')
     }
-    reader.readAsText(file)
     e.target.value = ''
   }
 
@@ -86,7 +88,7 @@ export default function SpeOperatorView() {
             <Upload size={14} />
             Upload permit
           </button>
-          <input ref={fileInputRef} type="file" accept=".json" style={{ display: 'none' }} onChange={handleFileChange} />
+          <input ref={fileInputRef} type="file" accept=".json,.pdf" style={{ display: 'none' }} onChange={handleFileChange} />
         </div>
         <p style={{ color: 'var(--color-text-muted)', maxWidth: 580 }}>
           Monitor all active permits across datasets in the secure processing environment.
