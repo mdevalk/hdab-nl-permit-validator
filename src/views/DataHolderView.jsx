@@ -32,7 +32,7 @@ export default function DataHolderView() {
                     border: '1px solid var(--color-border)', padding: 20, marginBottom: 24,
                     boxShadow: 'var(--shadow)' }}>
         <div style={{ fontWeight: 600, marginBottom: 12 }}>Look up a permit</div>
-        <PermitLookup onResult={handleResult} placeholder="Enter permit ID provided by data user…" />
+        <PermitLookup onResult={handleResult} />
       </div>
 
       {permit && (() => {
@@ -76,7 +76,7 @@ function AccessDecision({ permit, status, registryResult }) {
   // Prefers the live public-register result over the local status derivation
   // — the same precedence PermitCard's own badge uses (see its comment) — so
   // a permit revoked live in open-daams but absent from the local
-  // REVOCATION_REGISTRY mock still correctly blocks access here.
+  // REVOCATION_REGISTRY fallback still correctly blocks access here.
   const liveRevoked = registryResult?.reachable && registryResult?.found && registryResult.revoked
   const isRevoked = liveRevoked || status === 'revoked'
   const revInfo = liveRevoked

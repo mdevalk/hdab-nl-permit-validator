@@ -237,7 +237,7 @@ export default function PermitCard({ permit, source, onRegistryResult }) {
   const derived = deriveStatus(permit)
   // Revocation now prefers the live public-register result (when reachable
   // and the permit was found there) over the local REVOCATION_REGISTRY
-  // mock — deriveStatus() itself stays local/sync since it's also used for
+  // fallback — deriveStatus() itself stays local/sync since it's also used for
   // quick list-view status icons elsewhere, where a network round-trip per
   // row isn't appropriate.
   const liveRevoked = registryResult?.reachable && registryResult?.found && registryResult.revoked

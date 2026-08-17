@@ -47,84 +47,6 @@ const REVOCATION_REGISTRY = {
   },
 }
 
-// The full, human-readable permit id combines the stable base number with
-// the version, e.g. "DP-NL-2025-0142-v2". Version 1 shows the bare number.
-function formatPermitId(permitNumber, version) {
-  return version > 1 ? `${permitNumber}-v${version}` : permitNumber
-}
-
-function buildMockPermit({ permitNumber, version, applicationId, issuedAt, validFrom, validUntil, grantedDatasets, speOperator, status, revocationReason, revocationAt, signature }) {
-  return {
-    permitNumber, version, applicationId,
-    issuedAt, validFrom, validUntil, grantedDatasets,
-    speOperator: speOperator || null,
-    issuerKid: 'open-daams-nl-signing-key-2026-v1',
-    permitId: formatPermitId(permitNumber, version),
-    status, revocationReason, revocationAt,
-    signature,
-    signingKeyId: 'open-daams-nl-signing-key-2026-v1',
-    algorithm: 'Ed25519',
-  }
-}
-
-const MOCK_PERMITS = [
-  buildMockPermit({
-    permitNumber: 'DP-NL-2025-0142',
-    version: 2,
-    applicationId: 'clx1a9f3k0007le08qr2mzp1',
-    issuedAt: '2025-09-01T09:00:00.000Z',
-    validFrom: '2025-09-01T09:00:00.000Z',
-    validUntil: '2027-09-01T09:00:00.000Z',
-    grantedDatasets: [
-      { dataHolderName: 'RIVM', datasets: [{ name: 'Landelijke Basisregistratie Ziekenhuiszorg (LBZ) — ontslagdiagnoses', url: null }] },
-      { dataHolderName: 'GP Information Network (LINH)', datasets: [{ name: 'Medicatievoorschriften huisartsenpraktijken (ATC A10)', url: null }] },
-    ],
-    speOperator: {
-      id: 'op-rivm-spe',
-      name: 'RIVM SPE Operations',
-      providerName: 'SURF Research Cloud',
-      type: { id: 'type-general-analytics', name: 'General Analytics SPE' },
-    },
-    status: 'AMENDED',
-    revocationReason: null,
-    revocationAt: null,
-    // Re-signed for the speOperator addition above (real Ed25519 signature,
-    // computed against this exact payload with open-daams's own signing key
-    // — see the dev notes for how; not a placeholder).
-    signature: 'ZUCjxXQymoylRAekDEnvCn4kPV0VsVt-oDIluakH0KeC6Q5JtD6aTFHsa1XbPPZogYho3vcAXA3zIsJNCyqcDw',
-  }),
-  buildMockPermit({
-    permitNumber: 'DP-NL-2024-0089',
-    version: 1,
-    applicationId: 'clx1a9f3k0007le08qr2abcd',
-    issuedAt: '2024-01-15T10:30:00.000Z',
-    validFrom: '2024-01-15T10:30:00.000Z',
-    validUntil: '2025-01-15T10:30:00.000Z',
-    grantedDatasets: [
-      { dataHolderName: 'RIVM', datasets: [{ name: 'Praeventis — landelijke vaccinatieregistratie', url: null }] },
-    ],
-    status: 'EXPIRED',
-    revocationReason: null,
-    revocationAt: null,
-    signature: 'lNpplb6KyRGkTefVME5toPMf5vql5_Hth2lkUNoY-5wE99cZUPilXY2WclDoJuGWagOmUU3_HPzB2SADfYnUBA',
-  }),
-  buildMockPermit({
-    permitNumber: 'DP-NL-2025-0201',
-    version: 1,
-    applicationId: 'clx1a9f3k0007le08qr2efgh',
-    issuedAt: '2025-06-01T08:00:00.000Z',
-    validFrom: '2025-06-01T08:00:00.000Z',
-    validUntil: '2027-06-01T08:00:00.000Z',
-    grantedDatasets: [
-      { dataHolderName: 'Vektis', datasets: [{ name: 'Declaraties geestelijke gezondheidszorg (GGZ)', url: null }] },
-    ],
-    status: 'REVOKED',
-    revocationReason: 'Data user failed to comply with output checking procedures',
-    revocationAt: '2026-05-10T14:22:00Z',
-    signature: 'Kqag3foGX6XgMgK0eGXudPouXUEezHPlrfdxipgBucJRiJ4ad797pDSTySAosXRzYsBqHz-vf1RzaUkr5onYDw',
-  }),
-]
-
 // Derive the effective status from validity dates and the local revocation
 // registry. The permit document's own `status` field is never read here.
 export function deriveStatus(permit) {
@@ -145,6 +67,12 @@ export function getRevocationInfo(permitId) {
 // will fail verification even though the signature itself is correct.
 // speOperator (added later, with `type` nested inside it) is signed too —
 // R13.0.1, the designated SPE/operator is part of what the permit grants.
+// researcher/outputController (added later still) are signed for the same
+// reason — each granted dataset's storageLocation (inside grantedDatasets
+// itself) is who's authorised to write the data and where; researcher/
+// outputController are who's authorised to process/check it in the SPE.
+// Both are fixed at issuance in open-daams, unlike ordinary authorised
+// persons added afterward, which stay unsigned there too.
 function canonicalPayload(permit) {
   return {
     permitNumber:     permit.permitNumber,
@@ -155,6 +83,8 @@ function canonicalPayload(permit) {
     validUntil:       permit.validUntil,
     grantedDatasets:  permit.grantedDatasets,
     speOperator:      permit.speOperator ?? null,
+    researcher:       permit.researcher ?? null,
+    outputController: permit.outputController ?? null,
     issuerKid:        permit.issuerKid,
   }
 }
@@ -282,14 +212,6 @@ export function getIssuerInfo(kid) {
   return HDAB_ISSUERS[kid] || null
 }
 
-export async function lookupPermit(permitId) {
-  await new Promise(r => setTimeout(r, 600))
-  const id = permitId.trim().toUpperCase()
-  const permit = MOCK_PERMITS.find(p => p.permitId.toUpperCase() === id)
-  if (!permit) return { found: false, permit: null }
-  return { found: true, permit }
-}
-
 export function getStatusLabel(status) {
   switch (status) {
     case 'valid':   return 'Valid'
@@ -297,8 +219,4 @@ export function getStatusLabel(status) {
     case 'revoked': return 'Revoked'
     default:        return 'Unknown'
   }
-}
-
-export function getMockPermitIds() {
-  return MOCK_PERMITS.map(p => ({ id: p.permitId, status: deriveStatus(p) }))
 }

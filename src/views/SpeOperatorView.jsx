@@ -1,6 +1,6 @@
-import React, { useRef, useState, useEffect } from 'react'
+import React, { useRef, useState } from 'react'
 import { Shield, CheckCircle, XCircle, AlertTriangle, Upload, X } from 'lucide-react'
-import { getMockPermitIds, lookupPermit, deriveStatus } from '../services/permitService.js'
+import { deriveStatus } from '../services/permitService.js'
 import { extractPermitJsonFromPdf } from '../lib/pdfAttachment.js'
 import PermitCard from '../components/PermitCard.jsx'
 
@@ -10,24 +10,15 @@ const STATUS_ICON = {
   revoked: { icon: XCircle,       color: 'var(--color-revoked)' },
 }
 
+// Starts empty — this dashboard only ever shows permits actually uploaded
+// (JSON or open-daams issued PDF) in this session, never fabricated ones.
 export default function SpeOperatorView() {
   const [permits, setPermits] = useState([])
-  const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState(null)
   const [selectedSource, setSelectedSource] = useState(null)
   const [filter, setFilter] = useState('all')
   const [uploadError, setUploadError] = useState(null)
   const fileInputRef = useRef(null)
-
-  useEffect(() => {
-    async function loadAll() {
-      const ids = getMockPermitIds()
-      const results = await Promise.all(ids.map(({ id }) => lookupPermit(id)))
-      setPermits(results.filter(r => r.found).map(r => ({ permit: r.permit, source: { type: 'registry' } })))
-      setLoading(false)
-    }
-    loadAll()
-  }, [])
 
   async function handleFileChange(e) {
     const file = e.target.files?.[0]
@@ -135,9 +126,6 @@ export default function SpeOperatorView() {
         ))}
       </div>
 
-      {loading ? (
-        <p style={{ color: 'var(--color-text-muted)' }}>Loading permits…</p>
-      ) : (
         <div style={{ display: 'grid', gap: 10, gridTemplateColumns: selected ? '280px 1fr' : '1fr', alignItems: 'start' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {filtered.map(({ permit: p, source }) => {
@@ -179,7 +167,9 @@ export default function SpeOperatorView() {
               )
             })}
             {filtered.length === 0 && (
-              <p style={{ color: 'var(--color-text-muted)', fontSize: 13 }}>No permits match this filter.</p>
+              <p style={{ color: 'var(--color-text-muted)', fontSize: 13 }}>
+                {permits.length === 0 ? 'Upload a permit to get started.' : 'No permits match this filter.'}
+              </p>
             )}
           </div>
           {selected && (
@@ -192,7 +182,6 @@ export default function SpeOperatorView() {
             </div>
           )}
         </div>
-      )}
     </div>
   )
 }
