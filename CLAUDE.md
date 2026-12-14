@@ -46,7 +46,7 @@ The test: Every changed line should trace directly to the user's request.
 
 This project is an open-source, community-driven desktop application for verifying digital data access permits issued by Health Data Access Bodies (HDABs) under the EHDS regulation. Always use the final Regulation numbering, not the draft-proposal numbering.
 
-The digital permit is a machine-readable, cryptographically signed JSON document (Ed25519) that authorises a health data user to process specific datasets in a Secure Processing Environment (SPE). This validator allows the three parties in a data access workflow — SPE Operators, Data Holders, and Data Users — to independently verify the authenticity and current validity of a permit.
+The digital permit is a machine-readable, cryptographically signed JSON document (Ed25519) that authorises a health data user to process specific datasets in a Secure Processing Environment (SPE). SPE Endpoint allows SPE Operators to independently verify the authenticity and current validity of a permit.
 
 ### EHDS Legal Text
 
@@ -85,6 +85,6 @@ Never read status from the permit JSON. Never add a `status` field to the permit
 
 Electron shell (`electron/main.cjs`) wraps a React + Vite SPA. In dev, Electron loads `http://localhost:5173`; in production it loads `dist/index.html`. Uses `HashRouter` — Electron's `file://` protocol does not support history-based routing.
 
-`App.jsx` manages a `role` state (`'spe' | 'holder' | 'user'`). When no role is selected, `RoleSelector` is shown full-screen. Once a role is chosen, `AppShell` wraps the active view and routing redirects to `/spe`, `/holder`, or `/user`.
+`App.jsx` renders `AppShell` around the SPE Operator view (`SpeOperatorView`); all routes redirect to `/spe`.
 
 All permit operations go through `src/services/permitService.js`. All styling is inline React styles using CSS custom properties from `src/styles/` — no CSS modules or Tailwind.

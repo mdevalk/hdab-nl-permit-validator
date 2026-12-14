@@ -60,7 +60,7 @@ export default function SpeOperatorView() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 6 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Shield size={20} color="var(--color-spe)" />
-            <h2 style={{ fontSize: 20, fontWeight: 700 }}>SPE Operator — Permit Dashboard</h2>
+            <h2 style={{ fontSize: 20, fontWeight: 700 }}>SPE Endpoint — Permit Dashboard</h2>
           </div>
           <button
             onClick={() => fileInputRef.current?.click()}

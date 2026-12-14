@@ -15,7 +15,7 @@ function createWindow() {
       nodeIntegration: false,
     },
     titleBarStyle: 'default',
-    title: 'HDAB-NL Permit Validator',
+    title: 'SPE Endpoint',
   })
 
   if (isDev) {
